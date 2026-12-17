@@ -4,7 +4,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Jas displeje"
+        android:label="Auto Brightness Widget"
         android:supportsRtl="true">
 
         <receiver
