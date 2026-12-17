@@ -6,7 +6,7 @@ android {
     namespace 'sk.brightnesswidget.app'
     compileSdk 34
     defaultConfig {
-        applicationId "sk.gpswidget.app"
+        applicationId "sk.brightnesswidget.app"
         minSdk 21
         targetSdk 34
         versionCode 1
