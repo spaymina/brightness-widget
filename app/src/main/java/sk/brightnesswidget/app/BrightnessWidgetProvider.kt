@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.widget.RemoteViews
+import java.io.DataOutputStream
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -19,8 +20,8 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         const val EXTRA_VALUE = "brightness_value"
         const val BRIGHTNESS_PATH = "/sys/devices/platform/backlight/backlight/backlight/brightness"
 
-        // Hodnoty (0–255) pro 5%, 25%, 75% a 100%
-        const val VAL_5 = 13
+        // Hodnoty (5–255)
+        const val VAL_5 = 5
         const val VAL_25 = 64
         const val VAL_75 = 191
         const val VAL_100 = 255
@@ -39,18 +40,29 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
             val pending = goAsync()
             thread {
                 try {
-                    val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "echo $targetValue > $BRIGHTNESS_PATH"))
-                    process.waitFor()
+                    setBrightnessRoot(targetValue)
 
                     val manager = AppWidgetManager.getInstance(context)
                     val ids = manager.getAppWidgetIds(ComponentName(context, BrightnessWidgetProvider::class.java))
                     updateWidget(context, manager, ids, targetValue)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 } finally {
                     try { pending.finish() } catch (_: Exception) { }
                 }
             }
         }
+    }
+
+    private fun setBrightnessRoot(value: Int) {
+        val process = Runtime.getRuntime().exec("su")
+        DataOutputStream(process.outputStream).use { os ->
+            os.writeBytes("settings put system screen_brightness $value\n")
+            os.writeBytes("echo $value > $BRIGHTNESS_PATH\n")
+            os.writeBytes("exit\n")
+            os.flush()
+        }
+        process.waitFor()
     }
 
     private fun readCurrentBrightness(): Int {
@@ -70,7 +82,6 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         val current = forcedValue ?: readCurrentBrightness()
         val views = RemoteViews(context.packageName, R.layout.widget_brightness)
 
-        // Zvýrazníme aktivní tlačítko modrou barvou (#38BDF8), ostatní zůstanou bílé
         val activeColor = Color.parseColor("#38BDF8")
         val normalColor = Color.WHITE
 
@@ -79,7 +90,6 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.btn_75, if (current in 121..220) activeColor else normalColor)
         views.setTextColor(R.id.btn_100, if (current > 220) activeColor else normalColor)
 
-        // Přiřadíme kliknutí ke každému z 4 tlačítek (každé musí mít unikátní requestCode 1..4)
         views.setOnClickPendingIntent(R.id.btn_5, createPendingIntent(context, 1, VAL_5))
         views.setOnClickPendingIntent(R.id.btn_25, createPendingIntent(context, 2, VAL_25))
         views.setOnClickPendingIntent(R.id.btn_75, createPendingIntent(context, 3, VAL_75))
@@ -88,10 +98,10 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         manager.updateAppWidget(ids, views)
     }
 
-    private fun createPendingIntent(context: Context, requestCode: Int, brightnessVal: Int): PendingIntent {
-        val intent = Intent(context, BrightnessWidgetProvider::class.java).apply {
+    private fun createPendingIntent(context: Context, requestCode: Int, value: Int): PendingIntent {
+val intent = Intent(context, BrightnessWidgetProvider::class.java).apply {
             action = ACTION_SET_BRIGHTNESS
-            putExtra(EXTRA_VALUE, brightnessVal)
+            putExtra(EXTRA_VALUE, value)
         }
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
