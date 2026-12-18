@@ -57,8 +57,18 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
     private fun setBrightnessRoot(value: Int) {
         val process = Runtime.getRuntime().exec("su")
         DataOutputStream(process.outputStream).use { os ->
+            // 1. Vypne automatický/nočný režim jasu
+            os.writeBytes("settings put system screen_brightness_mode 0\n")
             os.writeBytes("settings put system screen_brightness $value\n")
-            os.writeBytes("echo $value > $BRIGHTNESS_PATH\n")
+            
+            // 2. Priamy zápis do sysfs (s prepočtom podľa max_brightness, ak nie je 255)
+            os.writeBytes("MAX=$(cat /sys/devices/platform/backlight/backlight/backlight/max_brightness 2>/dev/null || echo 255)\n")
+            os.writeBytes("SCALED=$(( $value * \$MAX / 255 ))\n")
+            os.writeBytes("echo \$SCALED > $BRIGHTNESS_PATH\n")
+            
+            // 3. Systémový príkaz pre MTC/Hal9k MCU (rovnaký, aký používa posuvník v hornej lište)
+            os.writeBytes("am broadcast -a com.microntek.BLIGHT --ei value $value\n")
+            
             os.writeBytes("exit\n")
             os.flush()
         }
