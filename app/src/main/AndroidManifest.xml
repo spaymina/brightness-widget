@@ -13,6 +13,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="sk.brightnesswidget.app.ACTION_SET_BRIGHTNESS" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
