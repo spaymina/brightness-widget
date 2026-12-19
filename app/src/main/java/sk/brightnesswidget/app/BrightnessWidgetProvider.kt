@@ -67,13 +67,14 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         val current = forcedValue ?: readCurrentBrightness(context)
         val views = RemoteViews(context.packageName, R.layout.widget_brightness)
 
-        val activeColor = Color.parseColor("#38BDF8")
-        val normalColor = Color.WHITE
+        // Jemná polopriehľadná modrá (70 %) pre aktívny jas, ostatné nechajú tlmenú bielu z XML
+        val activeColor = Color.parseColor("#B338BDF8")
+        val inactiveColor = Color.TRANSPARENT
 
-        views.setTextColor(R.id.btn_5, if (current <= 35) activeColor else normalColor)
-        views.setTextColor(R.id.btn_25, if (current in 36..120) activeColor else normalColor)
-        views.setTextColor(R.id.btn_75, if (current in 121..220) activeColor else normalColor)
-        views.setTextColor(R.id.btn_100, if (current > 220) activeColor else normalColor)
+        views.setInt(R.id.btn_5, "setColorFilter", if (current <= 35) activeColor else inactiveColor)
+        views.setInt(R.id.btn_25, "setColorFilter", if (current in 36..120) activeColor else inactiveColor)
+        views.setInt(R.id.btn_75, "setColorFilter", if (current in 121..220) activeColor else inactiveColor)
+        views.setInt(R.id.btn_100, "setColorFilter", if (current > 220) activeColor else inactiveColor)
 
         views.setOnClickPendingIntent(R.id.btn_5, createPendingIntent(context, 1, VAL_5))
         views.setOnClickPendingIntent(R.id.btn_25, createPendingIntent(context, 2, VAL_25))
