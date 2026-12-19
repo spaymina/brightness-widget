@@ -30,19 +30,19 @@ jobs:
         run: gradle assembleDebug
 
       - name: Rename APK
-        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/brightness-wifi.apk
+        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/brightness-widget.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: brightness-wifi
-          path: app/build/outputs/apk/debug/brightness-wifi.apk
+          path: app/build/outputs/apk/debug/brightness-widget.apk
 
       - name: Publish APK Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Latest Build
-          files: app/build/outputs/apk/debug/brightness-wifi.apk
+          files: app/build/outputs/apk/debug/brightness-widget.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
