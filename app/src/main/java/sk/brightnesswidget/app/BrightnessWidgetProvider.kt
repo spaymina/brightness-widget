@@ -17,7 +17,6 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         const val ACTION_SET_BRIGHTNESS = "sk.brightnesswidget.app.ACTION_SET_BRIGHTNESS"
         const val EXTRA_VALUE = "brightness_value"
 
-        // Hodnoty (20–255 podľa rozsahu vášho displeja)
         const val VAL_5 = 20
         const val VAL_25 = 64
         const val VAL_75 = 191
@@ -34,14 +33,12 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
             val targetValue = intent.getIntExtra(EXTRA_VALUE, -1)
             if (targetValue < 0) return
 
-            // 1. Overený príkaz pre vaše rádio (Hal9k / Microntek MTCE)
             val blightIntent = Intent("com.microntek.BLIGHT_SET").apply {
                 putExtra("level", targetValue)
                 addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             }
             context.sendBroadcast(blightIntent)
 
-            // 2. Okamžité prekreslenie farieb na widgete
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BrightnessWidgetProvider::class.java))
             updateWidget(context, manager, ids, targetValue)
@@ -67,9 +64,8 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         val current = forcedValue ?: readCurrentBrightness(context)
         val views = RemoteViews(context.packageName, R.layout.widget_brightness)
 
-        // Jemná polopriehľadná modrá (70 %) pre aktívny jas, ostatné nechajú tlmenú bielu z XML
-        val activeColor = Color.parseColor("#B338BDF8")
-        val inactiveColor = Color.TRANSPARENT
+        val activeColor = Color.parseColor("#B338BDF8")   // Jemná modrá pre zvolený jas
+        val inactiveColor = Color.parseColor("#66FFFFFF") // Jemná tlmená biela pre ostatné slniečka
 
         views.setInt(R.id.btn_5, "setColorFilter", if (current <= 35) activeColor else inactiveColor)
         views.setInt(R.id.btn_25, "setColorFilter", if (current in 36..120) activeColor else inactiveColor)
