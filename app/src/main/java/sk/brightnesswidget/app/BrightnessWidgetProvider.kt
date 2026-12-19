@@ -7,14 +7,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import android.widget.RemoteViews
 import android.widget.Toast
-import java.io.File
 
 class BrightnessWidgetProvider : AppWidgetProvider() {
 
@@ -40,43 +38,45 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
             val targetValue = intent.getIntExtra(EXTRA_VALUE, -1)
             if (targetValue < 0) return
 
-            // 1. Kontrola povolenia WRITE_SETTINGS
+            // 1. Automatické udelenie WRITE_SETTINGS cez root, ak chýba
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
-                Toast.makeText(context, "Povoľte úpravu systémových nastavení", Toast.LENGTH_LONG).show()
-                val permIntent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    Runtime.getRuntime().exec(
+                        arrayOf("su", "-c", "appops set ${context.packageName} WRITE_SETTINGS allow")
+                    ).waitFor()
+                } catch (_: Exception) {
                 }
-                context.startActivity(permIntent)
-                return
+
+                if (!Settings.System.canWrite(context)) {
+                    Toast.makeText(context, "Povoľte root v Magisku pre BrightnessWidget", Toast.LENGTH_LONG).show()
+                    val permIntent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(permIntent)
+                    return
+                }
             }
 
             try {
-                // 2. Manuálny režim jasu
+                // 2. Zápis do Android systému (aktualizuje posuvník v hornej lište)
                 Settings.System.putInt(
                     context.contentResolver,
                     Settings.System.SCREEN_BRIGHTNESS_MODE,
                     Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
                 )
-
-                // 3. Impulz cez DisplayManager (rovnako ako horná lišta)
-                triggerSystemBrightness(context, targetValue)
-
-                // 4. Zápis do systémových nastavení (aktualizuje posuvník v lište)
                 Settings.System.putInt(
                     context.contentResolver,
                     Settings.System.SCREEN_BRIGHTNESS,
                     targetValue
                 )
 
-                // 5. Priamy zápis do hardvéru (súbor má práva 666, nepotrebuje su!)
-                try {
-                    File(BRIGHTNESS_PATH).writeText(targetValue.toString())
-                } catch (e: Exception) {
-                    Log.w("BrightnessWidget", "Priamy zápis do sysfs zlyhal: ${e.message}")
-                }
+                // 3. Priamy hardvérový zápis cez root (obíde SELinux)
+                Runtime.getRuntime().exec(
+                    arrayOf("su", "-c", "echo $targetValue > $BRIGHTNESS_PATH")
+                )
 
-                // 6. Okamžité prekreslenie widgetu
+                // 4. Okamžité prekreslenie widgetu
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, BrightnessWidgetProvider::class.java))
                 updateWidget(context, manager, ids, targetValue)
@@ -87,30 +87,11 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun triggerSystemBrightness(context: Context, value: Int) {
-        try {
-            val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-            val methodInt = DisplayManager::class.java.getMethod("setTemporaryBrightness", Int::class.javaPrimitiveType)
-            methodInt.invoke(displayManager, value)
-        } catch (_: Exception) {
-            try {
-                val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-                val methodFloat = DisplayManager::class.java.getMethod("setTemporaryBrightness", Int::class.javaPrimitiveType, Float::class.javaPrimitiveType)
-                methodFloat.invoke(displayManager, 0, value / 255f)
-            } catch (_: Exception) {
-            }
-        }
-    }
-
     private fun readCurrentBrightness(context: Context): Int {
         return try {
-            File(BRIGHTNESS_PATH).readText().trim().toInt()
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
         } catch (_: Exception) {
-            try {
-                Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
-            } catch (_: Exception) {
-                VAL_75
-            }
+            VAL_75
         }
     }
 
