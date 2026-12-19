@@ -11,7 +11,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginBottom="6dp"
+        android:layout_marginBottom="4dp"
         android:layout_weight="1"
         android:orientation="horizontal"
         android:weightSum="2">
@@ -20,10 +20,10 @@
             android:id="@+id/btn_5"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:contentDescription="Jas 5%"
-            android:padding="16dp"
+            android:padding="10dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_bright_5" />
 
@@ -31,10 +31,10 @@
             android:id="@+id/btn_25"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:contentDescription="Jas 25%"
-            android:padding="16dp"
+            android:padding="10dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_bright_25" />
     </LinearLayout>
@@ -43,7 +43,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:layout_weight="1"
         android:orientation="horizontal"
         android:weightSum="2">
@@ -52,10 +52,10 @@
             android:id="@+id/btn_75"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:contentDescription="Jas 75%"
-            android:padding="16dp"
+            android:padding="10dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_bright_75" />
 
@@ -63,10 +63,10 @@
             android:id="@+id/btn_100"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:contentDescription="Jas 100%"
-            android:padding="16dp"
+            android:padding="10dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_bright_100" />
     </LinearLayout>
