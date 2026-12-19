@@ -7,11 +7,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.hardware.display.DisplayManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import android.util.Log
 import android.widget.RemoteViews
-import java.io.DataOutputStream
+import android.widget.Toast
 import java.io.File
-import kotlin.concurrent.thread
 
 class BrightnessWidgetProvider : AppWidgetProvider() {
 
@@ -20,8 +23,8 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
         const val EXTRA_VALUE = "brightness_value"
         const val BRIGHTNESS_PATH = "/sys/devices/platform/backlight/backlight/backlight/brightness"
 
-        // Hodnoty (5–255)
-        const val VAL_5 = 5
+        // Hodnoty (20–255 podľa rozsahu vášho displeja)
+        const val VAL_5 = 20
         const val VAL_25 = 64
         const val VAL_75 = 191
         const val VAL_100 = 255
@@ -37,55 +40,77 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
             val targetValue = intent.getIntExtra(EXTRA_VALUE, -1)
             if (targetValue < 0) return
 
-            val pending = goAsync()
-            thread {
-                try {
-                    setBrightnessRoot(targetValue)
-
-                    val manager = AppWidgetManager.getInstance(context)
-                    val ids = manager.getAppWidgetIds(ComponentName(context, BrightnessWidgetProvider::class.java))
-                    updateWidget(context, manager, ids, targetValue)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                } finally {
-                    try { pending.finish() } catch (_: Exception) { }
+            // 1. Kontrola povolenia WRITE_SETTINGS
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
+                Toast.makeText(context, "Povoľte úpravu systémových nastavení", Toast.LENGTH_LONG).show()
+                val permIntent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
+                context.startActivity(permIntent)
+                return
+            }
+
+            try {
+                // 2. Manuálny režim jasu
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+
+                // 3. Impulz cez DisplayManager (rovnako ako horná lišta)
+                triggerSystemBrightness(context, targetValue)
+
+                // 4. Zápis do systémových nastavení (aktualizuje posuvník v lište)
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    targetValue
+                )
+
+                // 5. Priamy zápis do hardvéru (súbor má práva 666, nepotrebuje su!)
+                try {
+                    File(BRIGHTNESS_PATH).writeText(targetValue.toString())
+                } catch (e: Exception) {
+                    Log.w("BrightnessWidget", "Priamy zápis do sysfs zlyhal: ${e.message}")
+                }
+
+                // 6. Okamžité prekreslenie widgetu
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, BrightnessWidgetProvider::class.java))
+                updateWidget(context, manager, ids, targetValue)
+
+            } catch (e: Exception) {
+                Log.e("BrightnessWidget", "Chyba pri zmene jasu", e)
             }
         }
     }
 
-private fun setBrightnessRoot(value: Int) {
-    val process = Runtime.getRuntime().exec("su")
-    DataOutputStream(process.outputStream).use { os ->
-        // 1. Zápis do Android systému (s --user 0 pre istotu)
-        os.writeBytes("settings put system screen_brightness_mode 0\n")
-        os.writeBytes("settings put system screen_brightness $value\n")
-
-        // 2. Odomknutie práv a priamy zápis do hardvéru
-        os.writeBytes("chmod 666 $BRIGHTNESS_PATH\n")
-        os.writeBytes("echo $value > $BRIGHTNESS_PATH\n")
-
-        // 3. Broadcast pre MCU s --user 0
-        os.writeBytes("am broadcast --user 0 -a com.microntek.BLIGHT --ei value $value\n")
-
-        os.writeBytes("exit\n")
-        os.flush()
+    private fun triggerSystemBrightness(context: Context, value: Int) {
+        try {
+            val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+            val methodInt = DisplayManager::class.java.getMethod("setTemporaryBrightness", Int::class.javaPrimitiveType)
+            methodInt.invoke(displayManager, value)
+        } catch (_: Exception) {
+            try {
+                val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+                val methodFloat = DisplayManager::class.java.getMethod("setTemporaryBrightness", Int::class.javaPrimitiveType, Float::class.javaPrimitiveType)
+                methodFloat.invoke(displayManager, 0, value / 255f)
+            } catch (_: Exception) {
+            }
+        }
     }
-    
-    // Voliteľné: Výpis chýb zo shellu do Logcatu na ladenie
-    val error = process.errorStream.bufferedReader().readText()
-    if (error.isNotEmpty()) {
-        android.util.Log.e("BrightnessWidget", "SU Error: $error")
-    }
-    
-    process.waitFor()
-}
 
-    private fun readCurrentBrightness(): Int {
+    private fun readCurrentBrightness(context: Context): Int {
         return try {
             File(BRIGHTNESS_PATH).readText().trim().toInt()
         } catch (_: Exception) {
-            VAL_75
+            try {
+                Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+            } catch (_: Exception) {
+                VAL_75
+            }
         }
     }
 
@@ -95,14 +120,16 @@ private fun setBrightnessRoot(value: Int) {
         ids: IntArray,
         forcedValue: Int? = null
     ) {
-        val current = forcedValue ?: readCurrentBrightness()
+        if (ids.isEmpty()) return
+
+        val current = forcedValue ?: readCurrentBrightness(context)
         val views = RemoteViews(context.packageName, R.layout.widget_brightness)
 
         val activeColor = Color.parseColor("#38BDF8")
         val normalColor = Color.WHITE
 
-        views.setTextColor(R.id.btn_5, if (current <= 30) activeColor else normalColor)
-        views.setTextColor(R.id.btn_25, if (current in 31..120) activeColor else normalColor)
+        views.setTextColor(R.id.btn_5, if (current <= 35) activeColor else normalColor)
+        views.setTextColor(R.id.btn_25, if (current in 36..120) activeColor else normalColor)
         views.setTextColor(R.id.btn_75, if (current in 121..220) activeColor else normalColor)
         views.setTextColor(R.id.btn_100, if (current > 220) activeColor else normalColor)
 
@@ -115,7 +142,7 @@ private fun setBrightnessRoot(value: Int) {
     }
 
     private fun createPendingIntent(context: Context, requestCode: Int, value: Int): PendingIntent {
-val intent = Intent(context, BrightnessWidgetProvider::class.java).apply {
+        val intent = Intent(context, BrightnessWidgetProvider::class.java).apply {
             action = ACTION_SET_BRIGHTNESS
             putExtra(EXTRA_VALUE, value)
         }
