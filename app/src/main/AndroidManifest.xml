@@ -4,12 +4,12 @@
 
     <application
         android:allowBackup="false"
-        android:label="Auto Brightness Widget"
+        android:label="Brightness Widget"
         android:supportsRtl="true">
 
         <receiver
             android:name=".BrightnessWidgetProvider"
-            android:label="Jas (5 / 25 / 75 / 100%)"
+            android:label="Brightness (20 to 100%)"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
