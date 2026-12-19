@@ -7,19 +7,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.util.Log
 import android.widget.RemoteViews
-import android.widget.Toast
 
 class BrightnessWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_SET_BRIGHTNESS = "sk.brightnesswidget.app.ACTION_SET_BRIGHTNESS"
         const val EXTRA_VALUE = "brightness_value"
-        const val BRIGHTNESS_PATH = "/sys/devices/platform/backlight/backlight/backlight/brightness"
 
         // Hodnoty (20–255 podľa rozsahu vášho displeja)
         const val VAL_5 = 20
@@ -38,52 +34,17 @@ class BrightnessWidgetProvider : AppWidgetProvider() {
             val targetValue = intent.getIntExtra(EXTRA_VALUE, -1)
             if (targetValue < 0) return
 
-            // 1. Automatické udelenie WRITE_SETTINGS cez root, ak chýba
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
-                try {
-                    Runtime.getRuntime().exec(
-                        arrayOf("su", "-c", "appops set ${context.packageName} WRITE_SETTINGS allow")
-                    ).waitFor()
-                } catch (_: Exception) {
-                }
-
-                if (!Settings.System.canWrite(context)) {
-                    Toast.makeText(context, "Povoľte root v Magisku pre BrightnessWidget", Toast.LENGTH_LONG).show()
-                    val permIntent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(permIntent)
-                    return
-                }
+            // 1. Overený príkaz pre vaše rádio (Hal9k / Microntek MTCE)
+            val blightIntent = Intent("com.microntek.BLIGHT_SET").apply {
+                putExtra("level", targetValue)
+                addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             }
+            context.sendBroadcast(blightIntent)
 
-            try {
-                // 2. Zápis do Android systému (aktualizuje posuvník v hornej lište)
-                Settings.System.putInt(
-                    context.contentResolver,
-                    Settings.System.SCREEN_BRIGHTNESS_MODE,
-                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
-                )
-                Settings.System.putInt(
-                    context.contentResolver,
-                    Settings.System.SCREEN_BRIGHTNESS,
-                    targetValue
-                )
-
-                // 3. Priamy hardvérový zápis cez root (obíde SELinux)
-                Runtime.getRuntime().exec(
-                    arrayOf("su", "-c", "echo $targetValue > $BRIGHTNESS_PATH")
-                )
-
-                // 4. Okamžité prekreslenie widgetu
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(ComponentName(context, BrightnessWidgetProvider::class.java))
-                updateWidget(context, manager, ids, targetValue)
-
-            } catch (e: Exception) {
-                Log.e("BrightnessWidget", "Chyba pri zmene jasu", e)
-            }
+            // 2. Okamžité prekreslenie farieb na widgete
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, BrightnessWidgetProvider::class.java))
+            updateWidget(context, manager, ids, targetValue)
         }
     }
 
