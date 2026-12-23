@@ -29,20 +29,39 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
+      - name: Set file name with date and hour
+        run: echo "APK_NAME=brightness-widget-$(TZ='Europe/Bratislava' date +'%Y-%m-%d_%Hh')" >> $GITHUB_ENV
+
       - name: Rename APK
-        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/brightness-widget.apk
+        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: brightness-widget
-          path: app/build/outputs/apk/debug/brightness-widget.apk
+          name: ${{ env.APK_NAME }}
+          path: app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
+
+      - name: Delete old APK from latest release
+        continue-on-error: true
+        run: |
+          gh release view latest --json assets -q '.assets[].name' | xargs -I {} gh release delete-asset latest {} -y
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish APK Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
-          name: Latest Build
-          files: app/build/outputs/apk/debug/brightness-widget.apk
+          name: Latest Build (${{ env.APK_NAME }})
+          files: app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Keep only last 3 workflow runs
+        if: always()
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          retain_days: 0
+          keep_minimum_runs: 3
